@@ -107,14 +107,14 @@ public class MainActivity extends Activity {
 
         if (hasEmitter) {
             try {
-                int[] ranges = irManager.getCarrierFrequencies();
+                ConsumerIrManager.CarrierFrequencyRange[] ranges = irManager.getCarrierFrequencies();
                 if (ranges == null || ranges.length == 0) {
                     details.append("\nRentang frekuensi: tidak dilaporkan ROM");
                 } else {
                     details.append("\n\nRentang frekuensi yang dilaporkan:");
-                    for (int i = 0; i + 1 < ranges.length; i += 2) {
+                    for (ConsumerIrManager.CarrierFrequencyRange range : ranges) {
                         details.append(String.format(Locale.US,
-                                "\n• %d–%d Hz", ranges[i], ranges[i + 1]));
+                                "\n• %d–%d Hz", range.getMinFrequency(), range.getMaxFrequency()));
                     }
                 }
                 statusView.setText("Pemancar IR tersedia");
