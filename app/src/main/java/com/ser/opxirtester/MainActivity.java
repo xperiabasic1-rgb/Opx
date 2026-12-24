@@ -89,6 +89,14 @@ public class MainActivity extends Activity {
         status.setPadding(0, dp(12), 0, dp(12));
         page.addView(status);
 
+        addSection(page, "KODE HASIL IRCODE FINDER");
+        Button knownCode = new Button(this);
+        knownCode.setText("UJI KODE LAMPU (00FF / A25D)");
+        knownCode.setAllCaps(false);
+        knownCode.setOnClickListener(v -> sendDiscoveredNecCode());
+        page.addView(knownCode, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(50)));
+
         addSection(page, "DAYA & MODE");
         addTestButton(page, "POWER ON", 0x10);
         addTestButton(page, "POWER OFF", 0x11);
@@ -166,6 +174,41 @@ public class MainActivity extends Activity {
         } catch (Exception e) {
             status.setText("Pengiriman gagal: " + e.getClass().getSimpleName() + " — " + e.getMessage());
         }
+    }
+
+    // Hasil yang terlihat di IrCode Finder: device/address 00FF, command A25D.
+    // Pasangan byte NEC pada layar tersebut dibaca sebagai 00 FF A2 5D.
+    // Nilai "(69)" di aplikasi sumber tidak dipakai sebagai byte command karena
+    // tidak cocok dengan pasangan komplemen A2/5D yang ditampilkan.
+    private void sendDiscoveredNecCode() {
+        if (ir == null || !ir.hasIrEmitter()) {
+            status.setText("Gagal: layanan/pemancar IR tidak tersedia.");
+            return;
+        }
+        try {
+            int[] pattern = buildNecPatternFromBytes(new int[] {
+                    0x00, 0xFF, 0xA2, 0x5D
+            });
+            ir.transmit(FREQUENCY, pattern);
+            status.setText("Kode hasil IrCode Finder dikirim: bytes 00 FF A2 5D • NEC kandidat • 38 kHz. Uji apakah lampu merespons.");
+        } catch (Exception e) {
+            status.setText("Pengiriman kode hasil scan gagal: " + e.getMessage());
+        }
+    }
+
+    private int[] buildNecPatternFromBytes(int[] bytes) {
+        int[] pattern = new int[2 + 32 * 2 + 1];
+        int i = 0;
+        pattern[i++] = 9000;
+        pattern[i++] = 4500;
+        for (int value : bytes) {
+            for (int bit = 0; bit < 8; bit++) {
+                pattern[i++] = 560;
+                pattern[i++] = ((value >> bit) & 1) == 1 ? 1690 : 560;
+            }
+        }
+        pattern[i] = 560;
+        return pattern;
     }
 
     private int[] buildNecPattern(int address, int command, boolean extended) {
