@@ -2,137 +2,146 @@ package com.ser.opxirtester;
 
 import android.app.Activity;
 import android.content.Context;
-import android.content.pm.PackageManager;
 import android.hardware.ConsumerIrManager;
 import android.os.Bundle;
 import android.view.Gravity;
-import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
-
-import java.util.Locale;
+import android.widget.Toast;
 
 public class MainActivity extends Activity {
-    private ConsumerIrManager irManager;
-    private TextView statusView;
-    private TextView detailView;
+    private ConsumerIrManager ir;
+    private TextView status;
+    private static final int FREQUENCY = 38000;
+    private static final int ADDRESS = 0x00;
 
-    @Override
-    protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-
-        irManager = (ConsumerIrManager) getSystemService(Context.CONSUMER_IR_SERVICE);
-        buildScreen();
-        checkIr();
+    @Override public void onCreate(Bundle state) {
+        super.onCreate(state);
+        ir = (ConsumerIrManager) getSystemService(Context.CONSUMER_IR_SERVICE);
+        buildUi();
     }
 
-    private void buildScreen() {
-        int pad = dp(22);
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(pad, pad, pad, pad);
-        root.setBackgroundColor(0xFF101318);
+    private void buildUi() {
+        int p = dp(20);
+        LinearLayout page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.setPadding(p, p, p, p);
+        page.setBackgroundColor(0xFF101318);
 
         TextView title = new TextView(this);
-        title.setText("OPX IR TESTER");
+        title.setText("OPX LIGHT REMOTE");
         title.setTextColor(0xFFFFFFFF);
         title.setTextSize(25);
-        title.setGravity(Gravity.CENTER_VERTICAL);
         title.setTypeface(null, 1);
-        root.addView(title);
+        page.addView(title);
 
-        TextView subtitle = new TextView(this);
-        subtitle.setText("Pemeriksa infrared untuk Redmi Note 10 Pro");
-        subtitle.setTextColor(0xFFADB7C4);
-        subtitle.setTextSize(14);
-        LinearLayout.LayoutParams subParams = new LinearLayout.LayoutParams(
-                -1, -2);
-        subParams.topMargin = dp(8);
-        root.addView(subtitle, subParams);
+        TextView info = new TextView(this);
+        info.setText("MODE EKSPERIMEN • IR 38 kHz • Format uji NEC");
+        info.setTextColor(0xFF9FE7D5);
+        info.setTextSize(13);
+        info.setPadding(0, dp(8), 0, dp(16));
+        page.addView(info);
 
-        statusView = new TextView(this);
-        statusView.setTextColor(0xFFFFFFFF);
-        statusView.setTextSize(19);
-        statusView.setTypeface(null, 1);
-        statusView.setPadding(0, dp(28), 0, dp(12));
-        root.addView(statusView);
+        status = new TextView(this);
+        status.setTextColor(0xFFFFFFFF);
+        status.setTextSize(14);
+        status.setText(ir != null && ir.hasIrEmitter()
+                ? "IR Blaster terdeteksi. Pilih tombol untuk mengirim pola uji."
+                : "IR Blaster tidak terdeteksi oleh Android.");
+        status.setPadding(0, 0, 0, dp(16));
+        page.addView(status);
 
-        detailView = new TextView(this);
-        detailView.setTextColor(0xFFD2D8E0);
-        detailView.setTextSize(15);
-        detailView.setLineSpacing(dp(5), 1f);
-        root.addView(detailView, new LinearLayout.LayoutParams(-1, 0, 1));
+        addSection(page, "DAYA & MODE");
+        addTestButton(page, "POWER ON", 0x10);
+        addTestButton(page, "POWER OFF", 0x11);
+        addTestButton(page, "DMX", 0x12);
+        addTestButton(page, "START", 0x13);
+        addTestButton(page, "STOP", 0x14);
 
-        Button checkButton = new Button(this);
-        checkButton.setText("PERIKSA LAGI");
-        checkButton.setOnClickListener(v -> checkIr());
-        root.addView(checkButton, new LinearLayout.LayoutParams(-1, -2));
+        addSection(page, "WARNA");
+        addTestButton(page, "MERAH", 0x20);
+        addTestButton(page, "HIJAU", 0x21);
+        addTestButton(page, "BIRU", 0x22);
+        addTestButton(page, "PUTIH", 0x23);
 
-        TextView note = new TextView(this);
-        note.setText("Catatan: aplikasi ini hanya memeriksa kemampuan IR. "
-                + "Belum mengirim kode ke lampu. Kita perlu kode remote yang tepat "
-                + "sebelum melakukan transmisi.");
-        note.setTextColor(0xFFFFD180);
-        note.setTextSize(13);
-        note.setPadding(0, dp(16), 0, 0);
-        root.addView(note);
+        addSection(page, "EFEK & KECEPATAN");
+        addTestButton(page, "EFEK 1", 0x30);
+        addTestButton(page, "EFEK 2", 0x31);
+        addTestButton(page, "EFEK 3", 0x32);
+        addTestButton(page, "SPEED -", 0x33);
+        addTestButton(page, "SPEED +", 0x34);
+
+        TextView warning = new TextView(this);
+        warning.setText("PENTING: Ini kode NEC percobaan, bukan kode asli lampu. "
+                + "Tombol mungkin tidak bereaksi atau menghasilkan fungsi berbeda. "
+                + "Pengiriman IR oleh Android tidak membuktikan lampu menerima sinyal.");
+        warning.setTextColor(0xFFFFD180);
+        warning.setTextSize(12);
+        warning.setPadding(0, dp(18), 0, dp(12));
+        page.addView(warning);
 
         ScrollView scroll = new ScrollView(this);
-        scroll.addView(root);
+        scroll.addView(page);
         setContentView(scroll);
     }
 
-    private void checkIr() {
-        boolean feature = getPackageManager().hasSystemFeature(
-                PackageManager.FEATURE_CONSUMER_IR);
+    private void addSection(LinearLayout parent, String label) {
+        TextView heading = new TextView(this);
+        heading.setText(label);
+        heading.setTextColor(0xFF9FE7D5);
+        heading.setTextSize(14);
+        heading.setTypeface(null, 1);
+        heading.setPadding(0, dp(14), 0, dp(6));
+        parent.addView(heading);
+    }
 
-        if (irManager == null) {
-            statusView.setText("IR tidak terdeteksi");
-            detailView.setText("Android tidak menyediakan layanan Consumer IR "
-                    + "pada ROM ini.\n\nFitur hardware terdaftar: "
-                    + (feature ? "Ya" : "Tidak")
-                    + "\nLayanan IR: tidak tersedia"
-                    + "\n\nKemungkinan driver atau dukungan IR pada custom ROM "
-                    + "belum aktif.");
+    private void addTestButton(LinearLayout parent, String label, int command) {
+        Button button = new Button(this);
+        button.setText(label);
+        button.setAllCaps(false);
+        button.setOnClickListener(v -> sendNec(command));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(50));
+        lp.bottomMargin = dp(5);
+        parent.addView(button, lp);
+    }
+
+    private void sendNec(int command) {
+        if (ir == null || !ir.hasIrEmitter()) {
+            status.setText("Gagal: layanan/pemancar IR tidak tersedia pada ROM ini.");
             return;
         }
-
-        boolean hasEmitter = irManager.hasIrEmitter();
-        StringBuilder details = new StringBuilder();
-        details.append("Fitur Consumer IR: ").append(feature ? "Ya" : "Tidak");
-        details.append("\nPemancar IR terdeteksi: ")
-                .append(hasEmitter ? "Ya" : "Tidak");
-
-        if (hasEmitter) {
-            try {
-                ConsumerIrManager.CarrierFrequencyRange[] ranges = irManager.getCarrierFrequencies();
-                if (ranges == null || ranges.length == 0) {
-                    details.append("\nRentang frekuensi: tidak dilaporkan ROM");
-                } else {
-                    details.append("\n\nRentang frekuensi yang dilaporkan:");
-                    for (ConsumerIrManager.CarrierFrequencyRange range : ranges) {
-                        details.append(String.format(Locale.US,
-                                "\n• %d–%d Hz", range.getMinFrequency(), range.getMaxFrequency()));
-                    }
-                }
-                statusView.setText("Pemancar IR tersedia");
-                details.append("\n\nHasil: HP melaporkan adanya IR Blaster. "
-                        + "Ini belum membuktikan pancaran fisiknya berhasil.");
-            } catch (Exception e) {
-                statusView.setText("IR terdeteksi, pemeriksaan terbatas");
-                details.append("\nGagal membaca frekuensi: ")
-                        .append(e.getClass().getSimpleName());
-            }
-        } else {
-            statusView.setText("Pemancar IR tidak tersedia");
-            details.append("\n\nHasil: layanan IR ada, tetapi ROM melaporkan "
-                    + "tidak ada pemancar yang bisa digunakan.");
+        try {
+            int[] pattern = buildNecPattern(ADDRESS, command);
+            ir.transmit(FREQUENCY, pattern);
+            status.setText("Perintah uji 0x" + Integer.toHexString(command).toUpperCase()
+                    + " dikirim pada 38 kHz. Cek apakah lampu merespons.");
+        } catch (Exception e) {
+            status.setText("Pengiriman gagal: " + e.getClass().getSimpleName()
+                    + " — " + e.getMessage());
         }
-
-        detailView.setText(details.toString());
     }
+
+    private int[] buildNecPattern(int address, int command) {
+        int[] pattern = new int[2 + 32 * 2 + 1];
+        int i = 0;
+        pattern[i++] = 9000;
+        pattern[i++] = 4500;
+        int[] bytes = { address & 0xFF, (~address) & 0xFF,
+                command & 0xFF, (~command) & 0xFF };
+        for (int value : bytes) {
+            for (int bit = 0; bit < 8; bit++) {
+                pattern[i++] = 560;
+                pattern[i++] = ((value >> bit) & 1) == 1 ? 1690 : 560;
+            }
+        }
+        pattern[i] = 560;
+        return pattern;
+    }
+
+    private void addDummyUnused() { }
 
     private int dp(int value) {
         return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
