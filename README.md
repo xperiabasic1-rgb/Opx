@@ -1,11 +1,10 @@
-# Opx
+# Aurora Remote
 
-Repository untuk proyek Opx.
+Remote IR untuk lampu LED Aurora (protokol NEC, address 0x00). Butuh HP dengan IR blaster.
 
-## Status
+- Tekan tombol untuk kirim.
+- Tahan tombol untuk cari kode (◀ / TEST / ▶), lalu Simpan.
+- Kode terverifikasi: ON/OFF = 69 (00FFA25D). Tombol bertanda ? masih tebakan.
 
-Sedang dalam pengembangan.
-
-## Tujuan
-
-Tempat pengembangan dan dokumentasi proyek Opx.
+## Build APK
+Push ke GitHub, buka tab Actions > Build APK, unduh artifact `AuroraRemote-apk`.
