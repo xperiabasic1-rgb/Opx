@@ -20,6 +20,8 @@ public class MainActivity extends Activity {
     private EditText addressInput;
     private RadioGroup formatGroup;
     private static final int FREQUENCY = 38000;
+    // Full hexcode yang disimpan dari IrCode Finder untuk lampu pengguna.
+    private static final String DISCOVERED_FULL_HEX = "00FFA25D";
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -91,7 +93,7 @@ public class MainActivity extends Activity {
 
         addSection(page, "KODE HASIL IRCODE FINDER");
         Button knownCode = new Button(this);
-        knownCode.setText("UJI KODE LAMPU (00FF / A25D)");
+        knownCode.setText("UJI KODE TERSIMPAN • 00FFA25D");
         knownCode.setAllCaps(false);
         knownCode.setOnClickListener(v -> sendDiscoveredNecCode());
         page.addView(knownCode, new LinearLayout.LayoutParams(
@@ -176,24 +178,30 @@ public class MainActivity extends Activity {
         }
     }
 
-    // Hasil yang terlihat di IrCode Finder: device/address 00FF, command A25D.
-    // Pasangan byte NEC pada layar tersebut dibaca sebagai 00 FF A2 5D.
-    // Nilai "(69)" di aplikasi sumber tidak dipakai sebagai byte command karena
-    // tidak cocok dengan pasangan komplemen A2/5D yang ditampilkan.
+    // Preset hasil scan IrCode Finder: full hexcode 00FFA25D.
+    // Urutan byte yang dikirim: address 00, inverse FF, command A2, inverse 5D.
     private void sendDiscoveredNecCode() {
         if (ir == null || !ir.hasIrEmitter()) {
             status.setText("Gagal: layanan/pemancar IR tidak tersedia.");
             return;
         }
         try {
-            int[] pattern = buildNecPatternFromBytes(new int[] {
-                    0x00, 0xFF, 0xA2, 0x5D
-            });
+            int[] pattern = buildNecPatternFromHex(DISCOVERED_FULL_HEX);
             ir.transmit(FREQUENCY, pattern);
-            status.setText("Kode hasil IrCode Finder dikirim: bytes 00 FF A2 5D • NEC kandidat • 38 kHz. Uji apakah lampu merespons.");
+            status.setText("Preset " + DISCOVERED_FULL_HEX + " dikirim • NEC kandidat • 38 kHz. Pastikan lampu benar-benar merespons.");
         } catch (Exception e) {
             status.setText("Pengiriman kode hasil scan gagal: " + e.getMessage());
         }
+    }
+
+    private int[] buildNecPatternFromHex(String hex) {
+        String value = hex.replace(" ", "").replace("0x", "").replace("0X", "");
+        if (value.length() != 8) throw new IllegalArgumentException("Full hexcode harus 8 digit.");
+        int[] bytes = new int[4];
+        for (int n = 0; n < 4; n++) {
+            bytes[n] = Integer.parseInt(value.substring(n * 2, n * 2 + 2), 16);
+        }
+        return buildNecPatternFromBytes(bytes);
     }
 
     private int[] buildNecPatternFromBytes(int[] bytes) {
