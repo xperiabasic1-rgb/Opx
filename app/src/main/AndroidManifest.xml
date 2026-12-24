@@ -7,7 +7,7 @@
 
     <application
         android:allowBackup="false"
-        android:label="Opx IR Tester"
+        android:label="Opx Light Remote"
         android:theme="@android:style/Theme.Material.NoActionBar"
         android:supportsRtl="true">
         <activity
