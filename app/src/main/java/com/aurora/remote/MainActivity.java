@@ -18,7 +18,7 @@ public class MainActivity extends Activity {
 
     private ConsumerIrManager ir;
     private LinearLayout root;
-    private View led;
+    private Laser laser;
     private ObjectAnimator breathe;
 
     @Override protected void onCreate(Bundle state) {
@@ -39,16 +39,8 @@ public class MainActivity extends Activity {
     }
 
     private void build() {
-        led = new View(this);
-        led.setBackground(circle(Color.WHITE));
-        led.setAlpha(0.2f);
-        root.addView(led, new LinearLayout.LayoutParams(dp(10), dp(10)));
-        TextView title = new TextView(this);
-        title.setText("Aurora");
-        title.setTextSize(28);
-        title.setTextColor(Color.WHITE);
-        title.setPadding(0, dp(8), 0, dp(8));
-        root.addView(title);
+        laser = new Laser(this);
+        root.addView(laser, new LinearLayout.LayoutParams(-1, dp(130)));
 
         // Tombol power dengan cahaya yang "bernapas".
         FrameLayout power = new FrameLayout(this);
@@ -75,7 +67,6 @@ public class MainActivity extends Activity {
 
         for (int i = 0; i < root.getChildCount(); i++) {
             View v = root.getChildAt(i);
-            if (v == led) continue;
             v.setTranslationY(dp(40));
             v.setScaleX(0.9f);
             v.animate().translationY(0).scaleX(1f).setStartDelay(i * 70L).setDuration(400).start();
@@ -90,14 +81,6 @@ public class MainActivity extends Activity {
     @Override protected void onPause() {
         breathe.cancel();
         super.onPause();
-    }
-
-    private void blink(int color) {
-        ((GradientDrawable) led.getBackground()).setColor(color);
-        led.setAlpha(1f);
-        led.setScaleX(2.4f);
-        led.setScaleY(2.4f);
-        led.animate().alpha(0.2f).scaleX(1f).scaleY(1f).setDuration(450).start();
     }
 
     private GradientDrawable circle(int color) {
@@ -123,7 +106,7 @@ public class MainActivity extends Activity {
         b.setOnClickListener(v -> {
             v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
             send(cmd);
-            blink(color);
+            laser.fire(color);
         });
         b.setOnTouchListener((v, e) -> {
             int action = e.getActionMasked();
@@ -176,6 +159,91 @@ public class MainActivity extends Activity {
             r.addView(cell, new LinearLayout.LayoutParams(0, dp(100), 1));
         }
         add(r, 100);
+    }
+
+    // Pemancar di bawah menembakkan sinyal ke atas tiap tombol ditekan.
+    private class Laser extends View {
+        private static final long DURATION = 600;
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final java.util.ArrayList<long[]> shots = new java.util.ArrayList<>();
+
+        Laser(Context c) {
+            super(c);
+            paint.setStrokeCap(Paint.Cap.ROUND);
+        }
+
+        void fire(int color) {
+            shots.add(new long[]{android.os.SystemClock.uptimeMillis(), color});
+            invalidate();
+        }
+
+        @Override protected void onDraw(Canvas c) {
+            long now = android.os.SystemClock.uptimeMillis();
+            float x = getWidth() / 2f, base = getHeight() - dp(12), top = dp(12);
+            for (int i = shots.size() - 1; i >= 0; i--) {
+                float t = (now - shots.get(i)[0]) / (float) DURATION;
+                if (t >= 1f) {
+                    shots.remove(i);
+                    continue;
+                }
+                int color = (int) shots.get(i)[1];
+                // Kepala melesat cepat, ekornya menyusul.
+                float head = Math.min(1f, t / 0.55f);
+                head = 1f - (1f - head) * (1f - head);
+                float tail = Math.max(0f, (t - 0.15f) / 0.6f);
+                tail = Math.min(1f, tail * tail);
+                beam(c, x, base, top, tail, head, t, color, dp(16), 50);
+                beam(c, x, base, top, tail, head, t, color, dp(7), 160);
+                beam(c, x, base, top, tail, head, t, Color.WHITE, dp(2), 255);
+                // Gelombang sinyal melebar di ujung.
+                if (t > 0.35f) {
+                    float w = (t - 0.35f) / 0.65f;
+                    paint.setStyle(Paint.Style.STROKE);
+                    paint.setStrokeWidth(dp(3));
+                    paint.setColor(color);
+                    for (int k = 0; k < 3; k++) {
+                        float r = dp(10) + w * dp(34) + k * dp(14);
+                        paint.setAlpha((int) (220 * (1f - w) / (k + 1)));
+                        c.drawArc(x - r, top + dp(20) - r, x + r, top + dp(20) + r, 225, 90, false, paint);
+                    }
+                }
+            }
+            // Pemancar: menyala sesaat ketika menembak.
+            paint.setStyle(Paint.Style.FILL);
+            float kick = 0f;
+            int glow = Color.WHITE;
+            if (!shots.isEmpty()) {
+                long[] last = shots.get(shots.size() - 1);
+                kick = Math.max(0f, 1f - (now - last[0]) / 250f);
+                glow = (int) last[1];
+            }
+            paint.setColor(glow);
+            paint.setAlpha(60 + (int) (140 * kick));
+            c.drawCircle(x, base, dp(6) + dp(8) * kick, paint);
+            paint.setColor(Color.WHITE);
+            paint.setAlpha(90 + (int) (165 * kick));
+            c.drawCircle(x, base, dp(4), paint);
+            if (!shots.isEmpty()) postInvalidateOnAnimation();
+        }
+
+        // Sinar bergelombang halus supaya tidak kaku.
+        private void beam(Canvas c, float x, float base, float top, float from, float to,
+                          float t, int color, float width, int alpha) {
+            if (to <= from) return;
+            Path path = new Path();
+            for (int i = 0; i <= 24; i++) {
+                float f = from + (to - from) * i / 24f;
+                float wave = (float) Math.sin(f * 14 - t * 22) * dp(5) * (float) Math.sin(f * Math.PI);
+                float y = base - (base - top) * f;
+                if (i == 0) path.moveTo(x + wave, y);
+                else path.lineTo(x + wave, y);
+            }
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(width);
+            paint.setColor(color);
+            paint.setAlpha(alpha);
+            c.drawPath(path, paint);
+        }
     }
 
     // Latar kotak-kotak ala blueprint: garis tipis, tiap 5 kotak lebih tebal.
