@@ -4,18 +4,22 @@ import android.app.Activity;
 import android.content.Context;
 import android.hardware.ConsumerIrManager;
 import android.os.Bundle;
-import android.view.Gravity;
+import android.text.InputType;
+import android.view.ViewGroup;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.RadioButton;
+import android.widget.RadioGroup;
 import android.widget.ScrollView;
 import android.widget.TextView;
-import android.widget.Toast;
 
 public class MainActivity extends Activity {
     private ConsumerIrManager ir;
     private TextView status;
+    private EditText addressInput;
+    private RadioGroup formatGroup;
     private static final int FREQUENCY = 38000;
-    private static final int ADDRESS = 0x00;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -38,19 +42,51 @@ public class MainActivity extends Activity {
         page.addView(title);
 
         TextView info = new TextView(this);
-        info.setText("MODE EKSPERIMEN • IR 38 kHz • Format uji NEC");
+        info.setText("MODE EKSPERIMEN • CARRIER 38 kHz");
         info.setTextColor(0xFF9FE7D5);
         info.setTextSize(13);
-        info.setPadding(0, dp(8), 0, dp(16));
+        info.setPadding(0, dp(8), 0, dp(12));
         page.addView(info);
+
+        addSection(page, "FORMAT PROTOKOL");
+        formatGroup = new RadioGroup(this);
+        formatGroup.setOrientation(RadioGroup.VERTICAL);
+        RadioButton nec = new RadioButton(this);
+        nec.setText("NEC standar (alamat 8-bit)");
+        nec.setTextColor(0xFFFFFFFF);
+        nec.setId(1);
+        RadioButton extended = new RadioButton(this);
+        extended.setText("Extended NEC (alamat 16-bit)");
+        extended.setTextColor(0xFFFFFFFF);
+        extended.setId(2);
+        formatGroup.addView(nec);
+        formatGroup.addView(extended);
+        formatGroup.check(1);
+        page.addView(formatGroup);
+
+        TextView addressLabel = new TextView(this);
+        addressLabel.setText("ADDRESS (HEX, contoh: 00 atau 00FF)");
+        addressLabel.setTextColor(0xFFFFFFFF);
+        addressLabel.setPadding(0, dp(10), 0, dp(4));
+        page.addView(addressLabel);
+
+        addressInput = new EditText(this);
+        addressInput.setSingleLine(true);
+        addressInput.setInputType(InputType.TYPE_CLASS_TEXT);
+        addressInput.setText("00");
+        addressInput.setHint("00");
+        addressInput.setTextColor(0xFFFFFFFF);
+        addressInput.setHintTextColor(0xFF888888);
+        page.addView(addressInput, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(52)));
 
         status = new TextView(this);
         status.setTextColor(0xFFFFFFFF);
         status.setTextSize(14);
         status.setText(ir != null && ir.hasIrEmitter()
-                ? "IR Blaster terdeteksi. Pilih tombol untuk mengirim pola uji."
+                ? "IR Blaster terdeteksi. Atur format/alamat lalu tes POWER."
                 : "IR Blaster tidak terdeteksi oleh Android.");
-        status.setPadding(0, 0, 0, dp(16));
+        status.setPadding(0, dp(12), 0, dp(12));
         page.addView(status);
 
         addSection(page, "DAYA & MODE");
@@ -74,9 +110,7 @@ public class MainActivity extends Activity {
         addTestButton(page, "SPEED +", 0x34);
 
         TextView warning = new TextView(this);
-        warning.setText("PENTING: Ini kode NEC percobaan, bukan kode asli lampu. "
-                + "Tombol mungkin tidak bereaksi atau menghasilkan fungsi berbeda. "
-                + "Pengiriman IR oleh Android tidak membuktikan lampu menerima sinyal.");
+        warning.setText("Catatan: command tombol masih kode percobaan. NEC standar memakai address + inversi; Extended NEC memakai address 16-bit. Sent berarti Android mengirim pola, bukan bukti lampu menerimanya.");
         warning.setTextColor(0xFFFFD180);
         warning.setTextSize(12);
         warning.setPadding(0, dp(18), 0, dp(12));
@@ -114,23 +148,39 @@ public class MainActivity extends Activity {
             return;
         }
         try {
-            int[] pattern = buildNecPattern(ADDRESS, command);
+            String raw = addressInput.getText().toString().trim().replace("0x", "").replace("0X", "");
+            int address = Integer.parseInt(raw, 16);
+            boolean extended = formatGroup.getCheckedRadioButtonId() == 2;
+            if ((!extended && (address < 0 || address > 0xFF)) ||
+                    (extended && (address < 0 || address > 0xFFFF))) {
+                status.setText(extended ? "Address Extended NEC harus 0000–FFFF." : "Address NEC harus 00–FF.");
+                return;
+            }
+            int[] pattern = buildNecPattern(address, command, extended);
             ir.transmit(FREQUENCY, pattern);
-            status.setText("Perintah uji 0x" + Integer.toHexString(command).toUpperCase()
-                    + " dikirim pada 38 kHz. Cek apakah lampu merespons.");
+            status.setText((extended ? "Extended NEC" : "NEC") + " • address 0x"
+                    + Integer.toHexString(address).toUpperCase() + " • command 0x"
+                    + Integer.toHexString(command).toUpperCase() + " dikirim pada 38 kHz.");
+        } catch (NumberFormatException e) {
+            status.setText("Address tidak valid. Masukkan angka hexadecimal, contoh 00 atau 00FF.");
         } catch (Exception e) {
-            status.setText("Pengiriman gagal: " + e.getClass().getSimpleName()
-                    + " — " + e.getMessage());
+            status.setText("Pengiriman gagal: " + e.getClass().getSimpleName() + " — " + e.getMessage());
         }
     }
 
-    private int[] buildNecPattern(int address, int command) {
+    private int[] buildNecPattern(int address, int command, boolean extended) {
+        int[] bytes;
+        if (extended) {
+            bytes = new int[] { address & 0xFF, (address >> 8) & 0xFF,
+                    command & 0xFF, (~command) & 0xFF };
+        } else {
+            bytes = new int[] { address & 0xFF, (~address) & 0xFF,
+                    command & 0xFF, (~command) & 0xFF };
+        }
         int[] pattern = new int[2 + 32 * 2 + 1];
         int i = 0;
         pattern[i++] = 9000;
         pattern[i++] = 4500;
-        int[] bytes = { address & 0xFF, (~address) & 0xFF,
-                command & 0xFF, (~command) & 0xFF };
         for (int value : bytes) {
             for (int bit = 0; bit < 8; bit++) {
                 pattern[i++] = 560;
@@ -140,8 +190,6 @@ public class MainActivity extends Activity {
         pattern[i] = 560;
         return pattern;
     }
-
-    private void addDummyUnused() { }
 
     private int dp(int value) {
         return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
