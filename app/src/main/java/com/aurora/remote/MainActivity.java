@@ -3,6 +3,7 @@ package com.aurora.remote;
 import android.animation.ObjectAnimator;
 import android.animation.ValueAnimator;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.*;
@@ -19,30 +20,81 @@ public class MainActivity extends Activity {
     private ConsumerIrManager ir;
     private LinearLayout root;
     private Laser laser;
+    private int theme;
+    static final String[] THEMES = {"Blueprint", "Soft Terang", "Kotak Besar", "Klasik Hitam"};
+    static final int[] BACK = {0xFF0B1430, 0xFFE4E7ED, 0xFF111114, 0xFF050505};
+    static final int[][] COLOR = {{0xFFC62828, 12}, {0xFF2E7D32, 24}, {0xFF1565C0, 94},
+            {0xFFFBC02D, 8}, {0xFFAD1457, 28}, {0xFF00695C, 90}};
+    static final String[] LABEL = {"A1\nRed", "A2\nGreen", "A3\nBlue", "A4\nR + G", "A5\nR + B", "A6\nB + G"};
     private ObjectAnimator breathe;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         ir = (ConsumerIrManager) getSystemService(Context.CONSUMER_IR_SERVICE);
-        getWindow().setStatusBarColor(0xFF0B1430);
-        getWindow().setNavigationBarColor(0xFF0B1430);
+        theme = getPreferences(MODE_PRIVATE).getInt("theme", 0);
+        getWindow().setStatusBarColor(BACK[theme]);
+        getWindow().setNavigationBarColor(BACK[theme]);
+        if (theme == 1) getWindow().getDecorView().setSystemUiVisibility(
+                View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setGravity(Gravity.CENTER);
         root.setPadding(dp(24), dp(20), dp(24), dp(20));
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
-        scroll.setBackground(new Blueprint());
+        scroll.setBackground(theme == 0 ? new Blueprint() : new ColorDrawable(BACK[theme]));
         scroll.addView(root);
         setContentView(scroll);
         build();
     }
 
     private void build() {
+        LinearLayout bar = new LinearLayout(this);
+        Button info = small("INFO");
+        info.setOnClickListener(v -> about());
+        Button pick = small("TEMA");
+        pick.setOnClickListener(v -> chooseTheme());
+        bar.addView(info, new LinearLayout.LayoutParams(dp(80), dp(40)));
+        bar.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
+        bar.addView(pick, new LinearLayout.LayoutParams(dp(80), dp(40)));
+        root.addView(bar, new LinearLayout.LayoutParams(-1, dp(40)));
         laser = new Laser(this);
         root.addView(laser, new LinearLayout.LayoutParams(-1, dp(130)));
 
-        // Tombol power dengan cahaya yang "bernapas".
+        if (theme == 0) {
+            orbPower();
+            add(key("STOP / START", 64, 0xFF1565C0, 32), 64);
+            colorRows(52);
+        } else if (theme == 2) {
+            for (int i = 0; i < 6; i += 2) pair(tile(i), tile(i + 1), 100);
+            pair(key("ON / OFF", 69, 0xFFC62828, 16), key("STOP / START", 64, 0xFFFFFFFF, 16), 80);
+        } else {
+            int radius = theme == 1 ? 28 : 52;
+            row(key("ON\nOFF", 69, 0xFFC62828, 52), key("STOP\nSTART", 64, 0xFF1565C0, 52));
+            colorRows(radius);
+        }
+
+        if (ir == null || !ir.hasIrEmitter()) Toast.makeText(this, "HP ini tidak punya IR blaster", Toast.LENGTH_LONG).show();
+
+        for (int i = 0; i < root.getChildCount(); i++) {
+            View v = root.getChildAt(i);
+            v.setTranslationY(dp(40));
+            v.setScaleX(0.9f);
+            v.animate().translationY(0).scaleX(1f).setStartDelay(i * 70L).setDuration(400).start();
+        }
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        if (breathe != null) breathe.start();
+    }
+
+    @Override protected void onPause() {
+        if (breathe != null) breathe.cancel();
+        super.onPause();
+    }
+
+    private void orbPower() {
         FrameLayout power = new FrameLayout(this);
         View glow = new View(this);
         GradientDrawable g = circle(0);
@@ -59,28 +111,60 @@ public class MainActivity extends Activity {
         breathe.setDuration(1800);
         breathe.setRepeatCount(ValueAnimator.INFINITE);
         breathe.setRepeatMode(ValueAnimator.REVERSE);
+    }
 
-        add(key("STOP / START", 64, 0xFF1565C0, 32), 64);
-        row(key("A1\nRed", 12, 0xFFC62828, 52), key("A2\nGreen", 24, 0xFF2E7D32, 52), key("A3\nBlue", 94, 0xFF1565C0, 52));
-        row(key("A4\nR + G", 8, 0xFFFBC02D, 52), key("A5\nR + B", 28, 0xFFAD1457, 52), key("A6\nB + G", 90, 0xFF00695C, 52));
-        if (ir == null || !ir.hasIrEmitter()) Toast.makeText(this, "HP ini tidak punya IR blaster", Toast.LENGTH_LONG).show();
+    private Button tile(int i) {
+        return key(LABEL[i], COLOR[i][1], COLOR[i][0], 16);
+    }
 
-        for (int i = 0; i < root.getChildCount(); i++) {
-            View v = root.getChildAt(i);
-            v.setTranslationY(dp(40));
-            v.setScaleX(0.9f);
-            v.animate().translationY(0).scaleX(1f).setStartDelay(i * 70L).setDuration(400).start();
+    private void colorRows(int radius) {
+        for (int i = 0; i < 6; i += 3) {
+            Button[] b = new Button[3];
+            for (int k = 0; k < 3; k++) b[k] = key(LABEL[i + k], COLOR[i + k][1], COLOR[i + k][0], radius);
+            row(b);
         }
     }
 
-    @Override protected void onResume() {
-        super.onResume();
-        breathe.start();
+    private void pair(View left, View right, int height) {
+        LinearLayout r = new LinearLayout(this);
+        LinearLayout.LayoutParams a = new LinearLayout.LayoutParams(0, -1, 1);
+        a.rightMargin = dp(12);
+        r.addView(left, a);
+        r.addView(right, new LinearLayout.LayoutParams(0, -1, 1));
+        add(r, height);
     }
 
-    @Override protected void onPause() {
-        breathe.cancel();
-        super.onPause();
+    private Button small(String label) {
+        Button b = new Button(this);
+        b.setText(label);
+        b.setTextSize(12);
+        b.setTextColor(theme == 1 ? 0xFF1D2430 : Color.WHITE);
+        b.setPadding(0, 0, 0, 0);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(dp(20));
+        bg.setStroke(dp(1), theme == 1 ? 0x661D2430 : 0x66FFFFFF);
+        b.setBackground(new RippleDrawable(ColorStateList.valueOf(0x44888888), bg, null));
+        return b;
+    }
+
+    private void about() {
+        new AlertDialog.Builder(this)
+                .setTitle("Aurora Remote")
+                .setMessage("Versi 5.1\n\nRemote infrared untuk lampu LED Aurora. "
+                        + "Butuh HP dengan IR blaster.\n\nProtokol NEC, 38 kHz.\n\nNama pembuat: slev\nSupporter: GPT, Claude\nThanks to GitHub")
+                .setPositiveButton("Tutup", null)
+                .show();
+    }
+
+    private void chooseTheme() {
+        new AlertDialog.Builder(this)
+                .setTitle("Pilih desain remot")
+                .setSingleChoiceItems(THEMES, theme, (d, which) -> {
+                    getPreferences(MODE_PRIVATE).edit().putInt("theme", which).apply();
+                    d.dismiss();
+                    recreate();
+                })
+                .show();
     }
 
     private GradientDrawable circle(int color) {
@@ -93,7 +177,7 @@ public class MainActivity extends Activity {
     private Button key(String label, final int cmd, final int color, int radius) {
         Button b = new Button(this);
         b.setText(label);
-        b.setTextColor(color == 0xFFFBC02D ? 0xFF141414 : Color.WHITE);
+        b.setTextColor(color == 0xFFFBC02D || color == Color.WHITE ? 0xFF141414 : Color.WHITE);
         b.setTextSize(15);
         b.setAllCaps(false);
         b.setPadding(0, 0, 0, 0);
@@ -211,7 +295,7 @@ public class MainActivity extends Activity {
             // Pemancar: menyala sesaat ketika menembak.
             paint.setStyle(Paint.Style.FILL);
             float kick = 0f;
-            int glow = Color.WHITE;
+            int glow = theme == 1 ? 0xFF1D2430 : Color.WHITE;
             if (!shots.isEmpty()) {
                 long[] last = shots.get(shots.size() - 1);
                 kick = Math.max(0f, 1f - (now - last[0]) / 250f);
@@ -220,7 +304,7 @@ public class MainActivity extends Activity {
             paint.setColor(glow);
             paint.setAlpha(60 + (int) (140 * kick));
             c.drawCircle(x, base, dp(6) + dp(8) * kick, paint);
-            paint.setColor(Color.WHITE);
+            paint.setColor(theme == 1 ? 0xFF1D2430 : Color.WHITE);
             paint.setAlpha(90 + (int) (165 * kick));
             c.drawCircle(x, base, dp(4), paint);
             if (!shots.isEmpty()) postInvalidateOnAnimation();
