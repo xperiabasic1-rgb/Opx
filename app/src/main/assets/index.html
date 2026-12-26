@@ -19,6 +19,23 @@ const HARD={1:2,2:2,3:4,4:5,5:3,6:1,7:3,8:2,9:1,10:1,11:1};
 const DROP={1:'tanah',2:'tanah',3:'batu',4:'kristal',5:'kayu',6:'benih',7:'papan',8:'dinding',9:'obor',10:'benih',11:'buah'};
 const BAR=[['Pukul'],['tanah',1],['papan',7],['dinding',8],['obor',9],['benih',10]];
 let S,sel=0;
+const ICON={
+pukul:'b87333 3 11 3 3,b87333 5 9 3 3,b87333 7 7 3 3,dfe8f5 4 2 8 3,dfe8f5 11 4 3 8',
+tanah:'9a6440 2 4 12 10,5cc24a 2 2 12 4,6b4028 5 9 3 2',
+papan:'d69a54 2 3 12 11,8c5a32 2 8 12 1,8c5a32 8 3 1 5,8c5a32 5 9 1 5',
+dinding:'6b4a38 2 2 12 12,3f2b22 2 6 12 1,3f2b22 2 10 12 1,3f2b22 7 2 1 4,3f2b22 5 7 1 3,3f2b22 10 11 1 3',
+obor:'8c5a36 7 8 3 7,ff8a2a 5 2 7 7,ffe680 7 4 3 3',
+benih:'7be05a 7 7 2 8,7be05a 3 6 4 3,7be05a 9 3 4 4',
+batu:'737a8c 2 6 12 8,a7adc0 4 4 7 5',
+kristal:'5ff0ff 6 2 5 12,5ff0ff 3 7 3 6,ffffff 7 4 2 3',
+kayu:'8c5a36 2 5 12 7,d69a54 11 6 3 5',
+buah:'ff5d73 3 5 10 9,3fa45a 8 2 5 3,ffffff 5 7 2 2',
+l:'ffffff 3 7 3 2,ffffff 5 5 3 6,ffffff 7 3 2 10,ffffff 9 6 5 4',
+r:'ffffff 10 7 3 2,ffffff 8 5 3 6,ffffff 7 3 2 10,ffffff 2 6 5 4',
+j:'ffffff 7 2 2 3,ffffff 5 4 6 2,ffffff 3 6 10 2,ffffff 6 8 4 6'};
+const URI={},IMG={};
+for(const k in ICON){URI[k]='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 16 16" shape-rendering="crispEdges">'+ICON[k].split(',').map(r=>{const[c,x,y,w,h]=r.split(' ');return`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#${c}"/>`}).join('')+'</svg>');IMG[k]=new Image();IMG[k].src=URI[k]}
+const pic=(k,n='')=>`<img src='${URI[k]}' width="32" height="32" style="pointer-events:none;vertical-align:middle" alt="${k}"><small style="position:absolute;right:3px;bottom:0;pointer-events:none">${n}</small>`;
 function gen(){
  const m=Array(W*H).fill(0),set=(x,y,t)=>m[y*W+x]=t;
  let last=0;
@@ -139,16 +156,19 @@ function draw(){
  g.font='bold 8px sans-serif';
  txt=txt.filter(t=>t.l-->0);txt.forEach(t=>{t.y-=.4;g.fillStyle='#000';g.fillText(t.s,t.x-ox+1,t.y-oy+1);g.fillStyle='#fff';g.fillText(t.s,t.x-ox,t.y-oy)});
  [['#ff4d5e',S.hp],['#ffb13c',S.food]].forEach(([col,v],i)=>{box('#1a1423',5,5+i*9,84,7);box(col,6,6+i*9,Math.max(0,v*.82),5)});
- g.fillStyle='#fff';Object.entries(S.inv).filter(e=>e[1]).forEach(([k,v],i)=>g.fillText(k+' '+v,6,32+i*9));
+ g.fillStyle='#fff';Object.entries(S.inv).filter(e=>e[1]).forEach(([k,v],i)=>{const x=5+i%3*30,y=25+(i/3|0)*14;g.drawImage(IMG[k],x,y,12,12);g.fillText(v,x+13,y+9)});
 }
-BAR.forEach(([n],i)=>{const b=document.createElement('button');b.textContent=n;if(!i)b.className='on';
+BAR.forEach(([n],i)=>{const b=document.createElement('button');b.style.position='relative';if(!i)b.className='on';
  b.onpointerdown=()=>{sel=i;[...$('bar').children].forEach((e,j)=>e.className=i==j?'on':'')};$('bar').appendChild(b)});
 for(const k of['l','r','j']){const b=$(k);b.onpointerdown=()=>keys[k]=true;b.onpointerup=b.onpointercancel=b.onpointerleave=()=>keys[k]=false}
+const shown=[];
+function hud(){[...$('bar').children].forEach((b,i)=>{const k=i?BAR[i][0]:'pukul',v=i?S.inv[k]:'';if(shown[i]!==v){shown[i]=v;b.innerHTML=pic(k,v)}});if(shown.e!==S.inv.buah){shown.e=S.inv.buah;$('e').innerHTML=pic('buah',S.inv.buah)}}
+for(const k of['l','r','j'])$(k).innerHTML=pic(k);
 $('e').onpointerdown=()=>{if(S.inv.buah&&S.food<100){S.inv.buah--;S.food=Math.min(100,S.food+30);pop(P.x,P.y,'Nyam!')}};
 const point=e=>touch={id:e.pointerId,x:e.clientX*VW/innerWidth,y:e.clientY*VH/innerHeight};
 c.onpointerdown=point;c.onpointermove=e=>{if(touch&&touch.id==e.pointerId)point(e)};
 c.onpointerup=c.onpointercancel=e=>{if(touch&&touch.id==e.pointerId)touch=null};
 let prev=0,acc=0;
-function loop(t){acc+=Math.min(100,t-prev);prev=t;while(acc>16){update();acc-=16}draw();requestAnimationFrame(loop)}
+function loop(t){acc+=Math.min(100,t-prev);prev=t;while(acc>16){update();acc-=16}draw();hud();requestAnimationFrame(loop)}
 requestAnimationFrame(loop);
 </script></body></html>
