@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>OPX</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;touch-action:none;user-select:none;-webkit-user-select:none}
+body{background:#141826;color:#fff;font:bold 11px sans-serif;height:100vh;overflow:hidden}
+canvas{position:fixed;inset:0;width:100%;height:100%;object-fit:contain;image-rendering:pixelated}
+div,button{position:fixed}
+#hud,#goal,#msg{left:50%;transform:translateX(-50%);background:#141826cc;padding:3px 9px;border-radius:4px;white-space:nowrap;max-width:96%;overflow:hidden}
+#hud{top:4px}#goal{top:27px;color:#ffd23f}#msg{bottom:30px}
+#bar{bottom:6px;left:35%;width:30%;height:16px;border:2px solid #0b0e18;background:#333;text-align:center;line-height:12px}
+#fill{position:absolute;inset:0 auto 0 0;background:#3fbf4a}#bar span{position:relative}
+button{font:inherit;color:#fff;background:#232a3ddd;border:2px solid #0b0e18;border-radius:6px;padding:5px}
+button.on{background:#2fa84a}
+#tools{right:4px;top:52px;display:grid;grid-template-columns:62px 62px;gap:3px}#tools button{position:static;height:32px}
+#joy{left:28px;bottom:20px;width:112px;height:112px;border-radius:50%;background:#0006;border:2px solid #fff4}
+#knob{position:absolute;left:32px;top:32px;width:44px;height:44px;border-radius:50%;background:#fffc}
+#act{right:24px;bottom:16px;width:76px;height:76px;border-radius:50%;background:#c8453ddd}
+#eat{right:110px;bottom:16px;width:52px;height:52px;border-radius:50%}
+</style></head><body>
+<canvas id="c" width="640" height="288"></canvas>
+<div id="hud"></div><div id="goal"></div><div id="msg">Hadap sesuatu, lalu tekan Aksi.</div>
+<div id="bar"><div id="fill"></div><span id="pct"></span></div>
+<div id="tools"></div><div id="joy"><div id="knob"></div></div>
+<button id="eat">Makan</button><button id="act">Aksi</button>
+<script>
+const W=40,H=40,T=16,KEY='opx-save-v1';
+const $=id=>document.getElementById(id),g=$('c').getContext('2d');
+const rnd=n=>Math.random()*n|0;
+const TOOLS=['Tangan','Cangkul','Tanam','Dinding','Lantai','Pintu','Api','Kasur','Bongkar'];
+const COST={Dinding:{kayu:2},Lantai:{kayu:1},Pintu:{kayu:4},Api:{kayu:3,batu:3},Kasur:{kayu:6,sayur:2}};
+const GOALS=[['Kumpulkan 10 kayu','kayu',10],['Panen 3 sayur','panen',3],['Buat api unggun','Api',1],['Masak 2 makanan','masak',2],['Berburu atau memancing 3 kali','buru',3],['Pasang 12 dinding','Dinding',12],['Pasang pintu','Pintu',1],['Buat kasur dan punya rumah','Kasur',1],['Panen 20 sayur','panen',20]];
+let S;
+function fresh(){
+ const m=[];for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+  let t='.',r=Math.random();
+  if(r<.12)t='T';else if(r<.17)t='R';else if(r<.21)t='B';
+  if((x-30)**2+(y-12)**2<22||(x-8)**2+(y-31)**2<14)t='~';
+  if(!x||!y||x==W-1||y==H-1)t='T';
+  if(Math.abs(x-20)<4&&Math.abs(y-20)<4)t='.';
+  m.push({t,g:0,h:0});}
+ return{m,x:20,y:20,dx:0,dy:1,tool:0,inv:{kayu:0,batu:0,benih:5,daging:0,sayur:0,beri:2,masakan:0},food:100,time:0,day:1,rain:false,goal:0,count:{},animals:[]};
+}
+try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+S=S||fresh();
+const at=(x,y)=>S.m[y*W+x]||{t:'T'};
+const solid=t=>'TRB~#FK'.includes(t);
+const say=s=>$('msg').textContent=s;
+const add=(k,n=1)=>S.inv[k]+=n;
+const tally=(k,n=1)=>S.count[k]=(S.count[k]||0)+n;
+function move(dx,dy){
+ S.dx=dx;S.dy=dy;const x=S.x+dx,y=S.y+dy;
+ if(!solid(at(x,y).t)&&!S.animals.some(a=>a.x==x&&a.y==y)){S.x=x;S.y=y}
+ draw();
+}
+function act(){
+ const x=S.x+S.dx,y=S.y+S.dy,c=at(x,y),tool=TOOLS[S.tool];
+ const i=S.animals.findIndex(a=>a.x==x&&a.y==y);
+ if(i>=0){S.animals.splice(i,1);add('daging');tally('buru');say('Dapat daging!')}
+ else if(c.t=='T'||c.t=='R'){
+  if(!x||!y||x==W-1||y==H-1)return say('Ini batas lembah.');
+  const k=c.t=='T'?'kayu':'batu';
+  if(++c.h<3)say('Tok! '+(3-c.h)+' kali lagi');
+  else{c.t='.';c.h=0;add(k,4);tally(k,4);say('+4 '+k)}}
+ else if(c.t=='B'){c.t='.';add('beri',2);add('benih',1+rnd(2));say('Dapat beri dan benih')}
+ else if(c.t=='~'){if(Math.random()<.35){add('daging');tally('buru');say('Ikan! +1 daging')}else say('Belum ada yang nyangkut...')}
+ else if(c.t=='F'&&tool!='Bongkar'){
+  const k=S.inv.daging?'daging':S.inv.sayur?'sayur':0;
+  if(!k)return say('Butuh daging atau sayur.');
+  add(k,-1);add('masakan');tally('masak');say('Masakan hangat siap!')}
+ else if(c.t=='K'&&tool!='Bongkar'){S.time=0;nextDay();say('Tidur nyenyak. Selamat pagi!')}
+ else if(c.t=='c'){
+  if(c.g<100)return say('Tanaman tumbuh '+(c.g|0)+'%');
+  c.t='s';add('sayur',2);add('benih',2);tally('panen');say('Panen! +2 sayur, +2 benih')}
+ else if(tool=='Bongkar'&&'#_DFKs'.includes(c.t)){c.t='.';say('Dibongkar')}
+ else if(tool=='Cangkul'&&c.t=='.'){c.t='s';say('Tanah siap ditanami')}
+ else if(tool=='Tanam'){
+  if(c.t!='s')return say('Cangkul tanahnya dulu.');
+  if(!S.inv.benih)return say('Benih habis. Cari di semak.');
+  add('benih',-1);c.t='c';c.g=0;say('Benih ditanam')}
+ else if(COST[tool]&&(c.t=='.'||c.t=='_')){
+  const need=Object.entries(COST[tool]);
+  if(need.some(([k,n])=>S.inv[k]<n))return say('Butuh '+need.map(([k,n])=>n+' '+k).join(', '));
+  need.forEach(([k,n])=>add(k,-n));
+  c.t={Dinding:'#',Lantai:'_',Pintu:'D',Api:'F',Kasur:'K'}[tool];tally(tool);say(tool+' terpasang')}
+ else say('Tidak ada yang bisa dilakukan di sini.');
+ check();draw();
+}
+function check(){
+ const q=GOALS[S.goal];
+ if(q&&(S.count[q[1]]||0)>=q[2]){S.goal++;add('benih',3);add('kayu',5);say('Keinginan tercapai! Hadiah: 3 benih, 5 kayu')}
+}
+function nextDay(){
+ S.day++;S.rain=Math.random()<.25;
+ S.m.forEach((c,i)=>{
+  if(c.t=='c')c.g=Math.min(100,c.g+50);
+  const x=i%W,y=i/W|0;
+  if(c.t=='.'&&Math.random()<.008&&Math.abs(x-S.x)+Math.abs(y-S.y)>5)c.t='TBR'[rnd(3)];});
+ if(S.day%4==0){add('benih',4);say('Pedagang lewat dan memberi 4 benih!')}
+}
+function tick(){
+ S.time++;if(S.time>=240){S.time=0;nextDay()}
+ S.food=Math.max(0,S.food-.25);
+ S.m.forEach(c=>{if(c.t=='c')c.g=Math.min(100,c.g+(S.rain?2:1))});
+ if(S.animals.length<6&&rnd(5)==0){const x=rnd(W),y=rnd(H);if(at(x,y).t=='.')S.animals.push({x,y,k:rnd(2)})}
+ S.animals.forEach(a=>{if(rnd(3))return;const x=a.x+rnd(3)-1,y=a.y+rnd(3)-1;if(at(x,y).t=='.'&&(x!=S.x||y!=S.y)){a.x=x;a.y=y}});
+ try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}
+ draw();
+}
+function box(c,x,y,w,h){g.fillStyle=c;g.fillRect(x,y,w,h)}
+function spr(x,y,p){p.forEach(r=>box('#1a1423',x+r[1]-1,y+r[2]-1,r[3]+2,r[4]+2));p.forEach(r=>box(r[0],x+r[1],y+r[2],r[3],r[4]))}
+let px,py;
+function draw(){
+ if(px==null){px=S.x;py=S.y}
+ px+=(S.x-px)*.25;py+=(S.y-py)*.25;
+ const cx=Math.max(0,Math.min(W-20,px-9.5)),cy=Math.max(0,Math.min(H-9,py-4)),ox=cx%1,oy=cy%1,f=Date.now()/250&1;
+ g.setTransform(2,0,0,2,0,0);
+ const later=[];
+ for(let j=0;j<10;j++)for(let i=0;i<21;i++){
+  const X=(cx|0)+i,Y=(cy|0)+j,c=at(X,Y),x=Math.round((i-ox)*T),y=Math.round((j-oy)*T),t=c.t;
+  box('#8b8f9e',x,y,T,T);box('#777b8c',x,y,T,1);box('#777b8c',x,y,1,T);box('#9ca0ae',x+1,y+1,T-2,1);
+  if((X*7+Y*13)%11==0){box('#6fae5c',x+4,y+9,2,3);box('#6fae5c',x+7,y+8,2,4)}
+  if(t=='~'){box('#2f5f8f',x,y,T,T);box('#7fc4e8',x+3,y+5+f*4,7,1)}
+  if(t=='s'||t=='c'){box('#6b4632',x,y,T,T);box('#54352a',x,y+5,T,2);box('#54352a',x,y+11,T,2)}
+  if(t=='_'||t=='D'||t=='K'){box('#b9874f',x,y,T,T);box('#8c6038',x,y+7,T,1);box('#8c6038',x,y+15,T,1)}
+  if(t!='.')later.push([x,y,c]);
+ }
+ later.forEach(([x,y,c])=>{const t=c.t;
+  if(t=='T')spr(x,y,[['#6b4230',6,9,4,6],['#2f7a55',1,2,14,8],['#46a06a',4,-3,8,7],['#f2f7ff',5,-3,6,2]]);
+  if(t=='R')spr(x,y,[['#5d6275',1,7,14,8],['#a7adc0',3,4,9,6]]);
+  if(t=='B')spr(x,y,[['#3f8f58',1,5,14,9],['#ff5d73',4,7,3,3],['#ff5d73',10,10,3,3]]);
+  if(t=='c'){const h=2+c.g/12|0;spr(x,y,c.g<100?[['#9be05a',7,13-h,2,h]]:[['#9be05a',7,7,2,7],['#ff9a3c',4,4,8,5]])}
+  if(t=='#')spr(x,y,[['#c98f4e',1,0,14,14],['#8c5a32',1,4,14,2],['#8c5a32',1,10,14,2]]);
+  if(t=='D')spr(x,y,[['#8c5a32',1,0,3,15],['#8c5a32',12,0,3,15]]);
+  if(t=='F')spr(x,y,[['#666b7a',3,11,10,4],['#ff7a2f',5,4+f,6,8],['#ffe066',7,8,2,4]]);
+  if(t=='K')spr(x,y,[['#d9485f',2,3,12,12],['#fff',4,3,8,4]]);
+ });
+ S.animals.forEach(a=>{const x=Math.round((a.x-cx)*T),y=Math.round((a.y-cy)*T),c=a.k?'#fff':'#d5a878';
+  spr(x,y,a.k?[[c,3,7,9,7],[c,8,2,7,7],['#ff5d73',10,0,3,2],['#ffa53c',14,6,2,2],['#1a1423',11,4,2,2]]:[[c,3,8,10,6],[c,7,3,8,7],[c,8,-2,2,5],[c,12,-2,2,5],['#1a1423',12,5,2,2]])});
+ const x=Math.round((px-cx)*T),y=Math.round((py-cy)*T),b=Math.abs(S.x-px)+Math.abs(S.y-py)>.05?f:0;
+ box('#0005',x+2,y+14,12,3);
+ spr(x,y-4-b,[['#2b3566',4,17+b,3,2],['#2b3566',9,17+b,3,2],['#3f7fd9',4,12,8,5],['#ffd0a8',2,2,12,10],['#e8703a',1,-2,14,6],['#e8703a',1,3,3,6],['#3fbf8a',2,-4,12,3]]);
+ const ex=x+S.dx*2,ey=y-4-b+S.dy;
+ if(S.dy>=0){box('#1a1423',ex+5,ey+6,2,3);box('#1a1423',ex+10,ey+6,2,3);box('#fff',ex+5,ey+6,1,1);box('#fff',ex+10,ey+6,1,1);box('#ff8f8f',ex+3,ey+9,2,1);box('#ff8f8f',ex+12,ey+9,2,1)}
+ g.strokeStyle='#ffe066';g.strokeRect(x+S.dx*T+.5,y+S.dy*T+.5,T-1,T-1);
+ const night=S.time>160;if(night)box('#0a0f3c73',0,0,320,144);
+ for(let i=0;i<(S.rain?50:18);i++){const n=Date.now()/(S.rain?3:40);box('#fffa',(i*67+(S.rain?0:n/3))%320,(i*41+n)%144,1,S.rain?5:1)}
+ $('hud').textContent='Hari '+S.day+(night?' 🌙 ':' ☀️ ')+Object.entries(S.inv).map(([k,n])=>k+' '+n).join('  ');
+ $('fill').style.width=S.food+'%';$('pct').textContent='Kenyang '+(S.food|0)+'%';
+ const q=GOALS[S.goal];
+ $('goal').textContent=q?'Keinginan: '+q[0]+' ('+Math.min(S.count[q[1]]||0,q[2])+'/'+q[2]+')':'Semua keinginan tercapai!';
+}
+function tools(){
+ $('tools').innerHTML='';
+ TOOLS.forEach((n,i)=>{const b=document.createElement('button');b.textContent=n;if(i==S.tool)b.className='on';
+  b.onpointerdown=()=>{S.tool=i;tools();say(COST[n]?n+': '+Object.entries(COST[n]).map(([k,v])=>v+' '+k).join(', '):n+' dipilih')};$('tools').append(b)});
+}
+function eat(){
+ const k=['masakan','sayur','beri'].find(k=>S.inv[k]);
+ if(!k)return say('Belum punya makanan.');
+ add(k,-1);S.food=Math.min(100,S.food+{masakan:50,sayur:15,beri:8}[k]);say('Nyam, makan '+k);draw();
+}
+let hold,last=0;
+function step(dx,dy){const n=Date.now();if(n-last>(S.food?120:300)){last=n;move(dx,dy)}}
+let dir;
+const joy=$('joy'),knob=$('knob');
+function aim(e){const r=joy.getBoundingClientRect(),x=e.clientX-r.left-56,y=e.clientY-r.top-56,k=Math.min(1,36/(Math.hypot(x,y)||1));
+ knob.style.transform=`translate(${x*k}px,${y*k}px)`;
+ dir=Math.hypot(x,y)<14?null:Math.abs(x)>Math.abs(y)?[Math.sign(x),0]:[0,Math.sign(y)]}
+function stop(){dir=null;clearInterval(hold);knob.style.transform=''}
+joy.onpointerdown=e=>{joy.setPointerCapture(e.pointerId);aim(e);clearInterval(hold);hold=setInterval(()=>dir&&step(...dir),30)};
+joy.onpointermove=e=>{if(joy.hasPointerCapture(e.pointerId))aim(e)};
+joy.onpointerup=joy.onpointercancel=stop;
+$('act').onpointerdown=act;$('eat').onpointerdown=eat;
+onkeydown=e=>{
+ const d={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]}[e.key];
+ if(d){e.preventDefault();step(...d)}
+ if(e.key==' '){e.preventDefault();act()}
+ if(e.key=='e')eat();
+};
+tools();(function loop(){draw();requestAnimationFrame(loop)})();setInterval(tick,1000);
+</script></body></html>
